@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Neutrosophic University Course Timetabling</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;--navy:#1c2163;--gold:#f4b223;--bg:light-dark(#fff,#131517);--ink:light-dark(#1d2327,#e9ecee);--mute:light-dark(#6b7378,#9aa3a8);--panel:light-dark(#f4f5f8,#1b1f22);--line:light-dark(#dfe2e8,#2a2f33)}
+*{box-sizing:border-box}html,body{margin:0;min-height:100%}
+body{font:17px/1.5 Figtree,system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased}
+.gate{min-height:100vh;min-height:100dvh;display:grid;grid-template-rows:auto 1fr}
+.gate header{background:var(--navy);color:#fff;padding:clamp(28px,6vw,64px) max(5vw,18px)}
+.gate header p{color:var(--gold);font-weight:600;font-size:14px;margin:0 0 10px}
+.gate h1{font-size:clamp(30px,5vw,48px);line-height:1.05;letter-spacing:-.025em;margin:0;max-width:18ch}
+.gate main{display:grid;place-items:start center;padding:clamp(24px,5vw,56px) 18px}
+form{width:min(420px,100%);background:var(--panel);border-radius:22px;padding:26px}
+form h2{margin:0 0 6px;font-size:22px}form p{margin:0 0 18px;color:var(--mute);font-size:15px}
+label{display:block;font-weight:600;font-size:15px;margin-bottom:6px}
+.pw{display:flex;gap:8px}
+input{flex:1;min-width:0;font:inherit;font-size:18px;padding:12px 14px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
+input:focus{outline:3px solid color-mix(in srgb,var(--navy) 35%,transparent);border-color:var(--navy)}
+.eye{font:inherit;font-size:14px;font-weight:600;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);border-radius:12px;padding:0 12px;cursor:pointer}
+button.go{width:100%;margin-top:16px;font:inherit;font-weight:700;font-size:17px;min-height:52px;border:0;border-radius:999px;background:light-dark(var(--navy),var(--gold));color:light-dark(#fff,#1a1630);cursor:pointer}
+button.go[disabled]{opacity:.6;cursor:wait}
+.err{min-height:1.4em;margin:12px 0 0;color:light-dark(#c62828,#ff8080);font-weight:600;font-size:15px}
+.note{font-size:13px;color:var(--mute);margin:14px 0 0}
+</style>
+</head>
+<body>
+<div id="app"><div class="gate">
+ <header><p>University of Science and Technology of Southern Philippines</p><h1>Neutrosophic University Course Timetabling</h1></header>
+ <main><form id="gate" autocomplete="off">
+  <h2>Enter the password</h2>
+  <p>You received it from the researcher.</p>
+  <label for="pw">Password</label>
+  <div class="pw"><input id="pw" type="password" autocomplete="current-password" required autofocus><button type="button" class="eye" id="eye" aria-pressed="false">Show</button></div>
+  <button class="go" id="go">Open</button>
+  <p class="err" id="err" role="alert"></p>
+  <p class="note">Your answers are encrypted with this password.</p>
+ </form></main>
+</div></div>
+<noscript><p style="padding:20px">This survey needs JavaScript to run.</p></noscript>
+<script>
+(() => {
+  const ITEM = 'nuctp-k', STORE = 'nuctp-v2', LEGACY = 'nuctp-v1';
+  const te = new TextEncoder(), td = new TextDecoder();
+  const b64 = u => { let s = ''; u = new Uint8Array(u); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+  const ub64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  const hex = u => Array.from(new Uint8Array(u), x => x.toString(16).padStart(2, '0')).join('');
+  const $ = id => document.getElementById(id);
+  let vault = null;
+  const getVault = () => vault || (vault = fetch('vault.enc', { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error('missing'); return r.json(); }));
+
+  async function deriveRaw(pw, v) {
+    const base = await crypto.subtle.importKey('raw', te.encode(pw.normalize('NFKC')), 'PBKDF2', false, ['deriveBits']);
+    return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: ub64(v.salt), iterations: v.iter }, base, 512));
+  }
+  const zip = async (u, mode) => new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(mode === 'c' ? new CompressionStream('deflate-raw') : new DecompressionStream('deflate-raw'))).arrayBuffer());
+
+  async function open(raw, v) {
+    const key = await crypto.subtle.importKey('raw', raw.slice(0, 32), 'AES-GCM', false, ['encrypt', 'decrypt']);
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: ub64(v.iv) }, key, ub64(v.ct));   // throws on a wrong password
+    const { files } = JSON.parse(td.decode(plain));
+    const canZip = typeof CompressionStream === 'function' && typeof DecompressionStream === 'function';
+    const SEC = {
+      auth: hex(raw.slice(32)),
+      async enc(obj) {
+        let data = te.encode(JSON.stringify(obj)), f = 'p';
+        if (canZip) { data = await zip(data, 'c'); f = 'z'; }
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        return 'v1' + f + '.' + b64(iv) + '.' + b64(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, data));
+      },
+      async dec(str) {
+        const m = /^v1([zp])\.([A-Za-z0-9+/=]+)\.([A-Za-z0-9+/=]+)$/.exec(String(str).trim());
+        if (!m) throw new Error('Not an encrypted value.');
+        let data = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: ub64(m[2]) }, key, ub64(m[3])));
+        if (m[1] === 'z') data = await zip(data, 'd');
+        return JSON.parse(td.decode(data));
+      },
+      lock() { try { sessionStorage.removeItem(ITEM); } catch (e) {} location.reload(); },
+      store: STORE, legacy: LEGACY, state: null
+    };
+    // saved answers on this device
+    try {
+      const saved = localStorage.getItem(STORE);
+      if (saved) SEC.state = await SEC.dec(saved);
+      else { const old = localStorage.getItem(LEGACY); if (old) SEC.state = JSON.parse(old); }
+    } catch (e) { SEC.state = null; }
+    try { sessionStorage.setItem(ITEM, b64(raw)); } catch (e) {}
+    window.NUCTP_SEC = SEC;
+    // start the app
+    const css = document.createElement('style'); css.textContent = files['css/app.css']; document.head.appendChild(css);
+    $('app').innerHTML = '';
+    for (const f of ['js/schema.js', 'js/app.js']) { const s = document.createElement('script'); s.textContent = files[f] + '\n//# sourceURL=' + f; document.body.appendChild(s); }
+  }
+
+  const form = $('gate'), go = $('go'), err = $('err'), pw = $('pw');
+  $('eye').onclick = e => { const on = pw.type === 'password'; pw.type = on ? 'text' : 'password'; e.target.textContent = on ? 'Hide' : 'Show'; e.target.setAttribute('aria-pressed', on); pw.focus(); };
+  form.onsubmit = async e => {
+    e.preventDefault(); err.textContent = ''; go.disabled = true; go.textContent = 'Opening…';
+    try { const v = await getVault(); await open(await deriveRaw(pw.value, v), v); }
+    catch (x) {
+      go.disabled = false; go.textContent = 'Open';
+      err.textContent = x && x.message === 'missing' ? 'The survey could not be loaded. Check your connection and try again.' : 'Wrong password. Check it and try again.';
+      pw.select();
+    }
+  };
+  // already unlocked in this tab: reopen without asking again
+  (async () => { try { const k = sessionStorage.getItem(ITEM); if (k) { const v = await getVault(); await open(ub64(k), v); } } catch (e) { try { sessionStorage.removeItem(ITEM); } catch (_) {} } })();
+})();
+</script>
+</body>
+</html>
